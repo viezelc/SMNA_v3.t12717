@@ -1737,9 +1737,71 @@ end subroutine GenReload_uv
 
                if (istat .eq. 0 )then
                   allocate(TmpGrid(JMax+2,IMax))
+
+                  !=============================================================
+                  ! CAROL -> 12Nov2026 usando o modelo de superficie IBIS (correcao problema mascara)
+                  ! 1. Converte a convenção do BAM (-1.0 = Terra, +1.0 = Mar)
+                  !    para a convenção do GSI (1 = Terra, 0 = Mar) ANTES da SFCTrans
+                  where (OutGrid < 0.0_r8)
+                     OutGrid = 1.0_r8   ! Terra (-1.0 no BAM -> 1 no GSI)
+                  elsewhere
+                     OutGrid = 0.0_r8   ! Mar   (+1.0 no BAM -> 0 no GSI)
+                  end where
+
+                  ! 2. Identifica GELO (2)
+                  !    onde o módulo da Temperatura de Superfície é <= 271.2 K
+                  !    (No BAM, TSurf sobre o mar vem negativa, por isso usamos abs(TSurf))
+                  !block
+                  !   real(r8), allocatable :: TSurf(:,:)
+                  !   integer :: istat_t
+                  !   allocate(TSurf(IMax, JMax))
+                  !   call BAM%GetField('SURFACE TEMPERATURE', 1, TSurf, istat=istat_t)
+                  !   if (istat_t .eq. 0) then
+                  !      !where (OutGrid < 0.5_r8 .and. abs(TSurf) <= 271.2_r8)
+                  !      where (abs(TSurf) <= 271.2_r8)
+                  !         OutGrid = 2.0_r8   ! ICE = 2
+                  !      end where
+                  !   endif
+                  !   deallocate(TSurf)
+                  !end block
+
+                  
+                  ! CAROL (12Nov2026) nao tinha o bloco acima
+                  !=============================================================
                   call SFCTrans(OutGrid,TmpGrid)
 
+                  !write(6,*) '=== DEBUG LSIMSK (MASCARA TERRA/MAR) case 2 ANTES ==='
+                  !write (6,'(3(1x,A))') trim(myname_),':: *** BAM_SFC *** reading', trim(BAM%fBin)
+                  !write(6,*) 'Min TmpGrid: ', minval(TmpGrid)
+                  !write(6,*) 'Max TmpGrid: ', maxval(TmpGrid)
+                  !write(6,*) 'Contagem Terra (1): ', count(TmpGrid == 1)
+                  !write(6,*) 'Contagem Mar   (0): ', count(TmpGrid == 0)
+                  !write(6,*) 'Contagem Ice   (2): ', count(TmpGrid == 2)
+                  !write(6,*) '========================================'
+
                   lsimsk = nint(abs(TmpGrid))
+
+                  !write(6,*) '=== DEBUG LSIMSK (MASCARA TERRA/MAR) case 2 DEPOIS ==='
+                  !write(6,*) 'Min lsimsk: ', minval(lsimsk)
+                  !write(6,*) 'Max lsimsk: ', maxval(lsimsk)
+                  !write(6,*) 'Contagem Terra (1): ', count(lsimsk == 1)
+                  !write(6,*) 'Contagem Mar   (0): ', count(lsimsk == 0)
+                  !write(6,*) 'Contagem Ice   (2): ', count(lsimsk == 2)
+                  !write(6,*) '========================================'
+
+                  !CAROL 24NOV2026 DEBUG lsimsk resolucao modelo TQ0299L064
+                  ! --- GRAVA ARQUIVO BINÁRIO PARA PLOTAGEM EM PYTHON --- 
+                  !block
+                  !   character(len=32) :: fdebug
+                  !   write(fdebug, '("debug_lsimsk_LS_", I2.2, ".bin")') ifilesfc(it)
+                  !   open(unit=991, file=trim(fdebug), form='unformatted', &
+                  !        access='stream', status='replace')
+                  !   write(991) lsimsk
+                  !   close(991)
+                  !   write(6,*) '=== DEBUG LSIMSK SALVO === ', trim(fdebug), &
+                  !              ' shape: ', shape(lsimsk), &
+                  !              ' min/max: ', minval(lsimsk), maxval(lsimsk)
+                  !end block
 
                   deallocate(TmpGrid)
                else
@@ -1852,6 +1914,36 @@ end subroutine GenReload_uv
         call mpi_bcast(fact10, npts, mpi_rtype, 10,  mpi_comm_world, istat)
      endif
 
+
+     ! CAROL (01DEZ2026)-> classifica ICE aqui para nao ter problema com a particao MPI
+     ! 2. Classifica GELO MARINHO (2) onde é Mar (lsimsk == 0) e TSurf (td0) <= 271.2 K
+     where (lsimsk == 0 .and. td0 <= 271.2_r8 .and. td0 /= Udef)
+     !where (td0 <= 271.2_r8 .and. td0 /= Udef)
+        lsimsk = 2
+     end where
+
+     ! Debug opcional apenas no rank 0 para não poluir o log nem dar conflito de escrita
+     if (mype == 0) then
+        write(6,*) '=== DEBUG LSIMSK FINAL (COM GELO) ==='
+        write(6,*) 'Contagem Mar   (0): ', count(lsimsk == 0)
+        write(6,*) 'Contagem Terra (1): ', count(lsimsk == 1)
+        write(6,*) 'Contagem Ice   (2): ', count(lsimsk == 2)
+        write(6,*) '====================================='
+
+        !CAROL 01DEZ2026 DEBUG lsimsk resolucao modelo TQ0299L064
+        ! --- GRAVA ARQUIVO BINÁRIO PARA PLOTAGEM EM PYTHON --- 
+        !block
+        !   character(len=32) :: fdebug
+        !   write(fdebug, '("debug_lsimsk_", I2.2, ".bin")') ifilesfc(it)
+        !   open(unit=991, file=trim(fdebug), form='unformatted', &
+        !        access='stream', status='replace')
+        !   write(991) lsimsk
+        !   close(991)
+        !   write(6,*) '=== DEBUG LSIMSK SALVO === ', trim(fdebug), &
+        !              ' shape: ', shape(lsimsk), &
+        !              ' min/max: ', minval(lsimsk), maxval(lsimsk)
+        !end block
+     endif
 
       !
       ! Close BAM Files
