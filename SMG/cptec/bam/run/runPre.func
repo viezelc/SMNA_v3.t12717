@@ -284,9 +284,13 @@ function getSST() {
       )
       ;;
     jaci)
+      #local preDataIn=( \
+      #  "${SUBTBASE}/pre/datain" \
+      #  "${dadosExternos}/%y4/%m2/%d2/%h2" \
+      #)	
       local preDataIn=( \
         "${SUBTBASE}/pre/datain" \
-        "${dadosExternos}/%y4/%m2/%d2/%h2" \
+        "/p/projetos/ioper/data/external/ncep/%y4/%m2/%d2/%h2" \
       )
       ;;
     XC50)
@@ -418,6 +422,10 @@ getSoilFiles(){
                    ${SUBTBASE}/pre/datain \
                    ${dadosUmidSolo}/%Y/%m/%d/%H \
                   )
+	  #local preDataIn=( \
+          #         ${SUBTBASE}/pre/datain \
+          #         /pesq/dados/das/poper/luiz.sapucci/NCEPdataSMNA/%Y/%m \
+          #        )
     ;;
     XC50) local preDataIn=( \
                    ${SUBTBASE}/pre/datain \
@@ -524,7 +532,9 @@ getAnlNCEP() {
       local MM="${runDate:4:2}"
       local DD="${runDate:6:2}"
       local HH="${runDate:8:2}"
-      preInDir="${preInDir}:${dadosExternos}/${YY}/${MM}/${DD}/${HH}"
+      #preInDir="${preInDir}:${dadosExternos}/${YY}/${MM}/${DD}/${HH}"
+      #preInDir="${preInDir}:/pesq/dados/das/poper/luiz.sapucci/NCEPdataSMNA/${YY}/${MM}"
+      preInDir="${preInDir}:/p/projetos/ioper/data/external/ncep/${YY}/${MM}/${DD}/${HH}"
       ;;
     XC50)
       preInDir="${preInDir}:${dadosExternos}/${runDate}/dataout/NCEP"
